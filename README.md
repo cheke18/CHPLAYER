@@ -3,12 +3,28 @@
 Reproductor local de video para Windows de 64 bits (Windows 10 1607 o posterior), escrito en C.
 No se conecta a internet. Si buscas una portada o un subtítulo, abre la página en tu navegador.
 
+## Instalación
+
+No hace falta compilar nada. Se hace una sola vez:
+
+1. Descarga `CHPLAYER-0.6.1-win64.zip` de [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) y descomprímelo en
+   una carpeta, por ejemplo `C:\CHPLAYER`.
+2. Descarga el motor de video (31 MB):
+   [mpv-dev-x86_64-20261108-git-55d3feb45c.7z](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download).
+3. Abre ese archivo con [7-Zip](https://www.7-zip.org/) (Windows 11 actualizado también puede abrirlo) y copia **solo
+   `libmpv-2.dll`** junto a `chplayer.exe`.
+4. Abre `chplayer.exe`.
+
+El programa no está firmado, así que Windows puede avisar la primera vez: "Más información" y "Ejecutar de todas formas".
+Si aparece un aviso de que falta `libmpv-2.dll`, repite el paso 3: los dos archivos deben estar en la misma carpeta.
+
+Para actualizar, cierra CHPLAYER y reemplaza `chplayer.exe`. Para desinstalar, borra su carpeta y, si quieres borrar
+también tu biblioteca y tus ajustes, `%LOCALAPPDATA%\CHPLAYER`.
+
 ## Uso
 
-`libmpv-2.dll`, el motor de video, debe estar en la misma carpeta que `chplayer.exe`. Viene en el paquete `mpv-dev` (ver
-"Compilar").
-
-Abre `chplayer.exe` y arrastra un video, o usa **Abrir**.
+Arrastra un video a la ventana, o usa **Abrir**. Para tener tus películas y series ordenadas, elige tus carpetas en la
+biblioteca (ver más abajo).
 
 | Tecla | Acción |
 |---|---|
