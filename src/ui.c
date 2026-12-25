@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 /* Estilo comun de las pantallas. SPDX-License-Identifier: GPL-3.0-or-later */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>

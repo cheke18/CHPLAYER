@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 /* Integracion con CHSR - Audio Control (https://github.com/cheke18/CHSR).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *

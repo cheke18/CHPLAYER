@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 #include <windows.h>
 1 ICON "app.ico"
 1 RT_MANIFEST "app.manifest"
@@ -11,7 +12,8 @@ BEGIN
     VALUE "FileDescription", "CHPLAYER"
     VALUE "ProductName", "CHPLAYER"
     VALUE "FileVersion", "0.6.1"
-    VALUE "LegalCopyright", "GPL-3.0-or-later"
+    VALUE "CompanyName", "Ezequiel Guzman (cheke18)"
+    VALUE "LegalCopyright", "\251 2026 Ezequiel Guzman (cheke18). GPL-3.0-or-later"
   END END
   BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x0c0a, 1200 END
 END

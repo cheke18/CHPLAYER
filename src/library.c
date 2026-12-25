@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 /* Biblioteca: carpeta maestra, busqueda de videos y visor de portadas.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -1364,6 +1365,10 @@ static void paint_setup(Canvas *c)
     row[599] = 0;
     setup_row(c, S_BROWSER, row, L"Cambiar");
     if (L.nroots) setup_button(c, S_DONE, NULL, L"Ver biblioteca", 1);
+    t = setup_rect(S_DONE);
+    t.left = t.right + dp(16);
+    t.right = setup_rect(S_BODY).right;
+    ui_text(c->dc, F_SMALL, C_DIM, L"CHPLAYER \u00b7 \u00a9 2026 Ezequiel Guzman (cheke18)", t, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
 }
 
 void quality_label(int w, int h, wchar_t *out, int cap)

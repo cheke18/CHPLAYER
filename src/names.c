@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 /* Deduce titulo, anio, temporada y episodio a partir del nombre del archivo.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "names.h"

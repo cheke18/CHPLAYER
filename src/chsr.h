@@ -1,3 +1,4 @@
+/* SPDX-FileCopyrightText: 2026 Ezequiel Guzman (cheke18) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef CH_CHSR_H
 #define CH_CHSR_H
