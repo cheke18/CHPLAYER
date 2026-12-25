@@ -88,7 +88,9 @@ Con MSYS2 (UCRT64) o MinGW-w64. Descarga `mpv-dev-x86_64` de
 
 Compilado y probado desde Linux con MinGW-w64. Con MSYS2 debería funcionar igual, pero todavía no se ha probado.
 
-## Licencias
+## Autor y licencias
+
+**CHPLAYER** — © 2026 **Ezequiel Guzman (cheke18)**.
 
 - CHPLAYER, con sus iconos e imágenes (`assets/`): GPL v3 o posterior (`LICENSE`).
 - `libmpv-2.dll`: compilación sin modificar `mpv-dev-x86_64-20261108-git-55d3feb45c`, de la página anterior.
