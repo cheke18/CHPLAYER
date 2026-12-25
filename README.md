@@ -55,7 +55,8 @@ y recuerda la respuesta. Se cambia en la pantalla "Carpetas", en "Navegador para
 ## CHSR (programa adicional, opcional)
 
 [CHSR - Audio Control](https://github.com/cheke18/CHSR) es un programa aparte, del mismo autor, para ajustar cada bocina
-de Windows. CHPLAYER no lo necesita ni lo incluye. Si lo tienes, el botón de audio incluye "Bocinas (CHSR)" (tecla C).
+de Windows. Está a la venta en [itch.io](https://cheke18.itch.io/chsr), donde tú eliges el precio.
+CHPLAYER no lo necesita ni lo incluye. Si lo tienes, el botón de audio incluye "Bocinas (CHSR)" (tecla C).
 Sin CHSR no aparece, y el reproductor funciona igual.
 
 - Arrastra la barra de cada bocina, o usa la rueda (1 dB). Un clic en su nombre la silencia. "General" es el volumen total.
