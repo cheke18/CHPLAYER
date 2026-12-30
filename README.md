@@ -3,12 +3,22 @@
 Reproductor local de video para Windows de 64 bits (Windows 10 1607 o posterior), escrito en C.
 No se conecta a internet. Si buscas una portada o un subtítulo, abre la página en tu navegador.
 
+**Descargar:** [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) o [itch.io](https://cheke18.itch.io/chplayer) · [English](#english)
+
+![Biblioteca de CHPLAYER, con películas de muestra](docs/biblioteca.png)
+
+| Reproductor | Serie |
+|---|---|
+| ![Reproductor con subtítulos](docs/reproductor.png) | ![Temporadas y episodios de una serie](docs/serie.png) |
+
+Las películas y la serie de las imágenes son inventadas.
+
 ## Instalación
 
 No hace falta compilar nada. Se hace una sola vez:
 
-1. Descarga `CHPLAYER-0.7.1-win64.zip` de [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) y descomprímelo en
-   una carpeta, por ejemplo `C:\CHPLAYER`.
+1. Descarga `CHPLAYER-0.7.1-win64.zip` de [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) o de
+   [itch.io](https://cheke18.itch.io/chplayer) y descomprímelo en una carpeta, por ejemplo `C:\CHPLAYER`.
 2. Descarga el motor de video (31 MB):
    [mpv-dev-x86_64-20261108-git-55d3feb45c.7z](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download).
 3. Abre ese archivo con [7-Zip](https://www.7-zip.org/) (Windows 11 actualizado también puede abrirlo) y copia **solo
@@ -94,6 +104,20 @@ Con MSYS2 (UCRT64) o MinGW-w64. Descarga `mpv-dev-x86_64` de
 `make CROSS=` (en Linux, `make`).
 
 Compilado y probado desde Linux con MinGW-w64. Con MSYS2 debería funcionar igual, pero todavía no se ha probado.
+
+## English
+
+CHPLAYER is a lightweight, local movie and TV show player for 64-bit Windows (Windows 10 1607 or later), written in C with
+libmpv. It organizes your own files in a library with covers, matches local subtitles, and remembers where you left off. It
+does not connect to the internet. The interface is in Spanish only.
+
+To install it:
+
+1. Download `CHPLAYER-0.7.1-win64.zip` from [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) or
+   [itch.io](https://cheke18.itch.io/chplayer) and extract it.
+2. Download the [video engine](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download) (31 MB).
+3. Open it with [7-Zip](https://www.7-zip.org/) and copy only `libmpv-2.dll` next to `chplayer.exe`.
+4. Open `chplayer.exe`. It is not code-signed, so Windows may warn you: "More info", then "Run anyway".
 
 ## Autor y licencias
 
