@@ -18,6 +18,8 @@
 #include <shellapi.h>
 #include <commdlg.h>
 #include <commctrl.h>
+#define COBJMACROS
+#include <shobjidl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +38,10 @@
 #define WM_MPV     (WM_APP + 1)
 #define TIMER_UI   1
 #define TIMER_SUBS 2
+#define TIMER_FADE 3
 #define BAR_DP     132
+#define OVER_DP    96           /* la barra superpuesta de pantalla completa es mas baja */
+#define OVER_ALPHA 212          /* de 255 */
 #define VOL_MAX    200          /* por encima de 100 se amplifica la senal */
 #define MAX_TRACKS 128
 #define MAX_PATHW  32768
@@ -60,7 +65,8 @@ typedef struct {
 
 static struct {
     HINSTANCE inst;
-    HWND main, video, bar, lib, tips, back;
+    HWND main, video, lib, tips, back;
+    HWND bar, docked, over; /* bar: la que se usa ahora, bajo el video o superpuesta */
     mpv_handle *mpv;
     int dpi;
     double time, duration, volume;
@@ -70,8 +76,8 @@ static struct {
     RECT btn[B_COUNT], seek, vol, info;
     int hover, drag;
     double drag_pos;
-    int fullscreen, bar_visible;
-    DWORD bar_until, moved_at, vol_until;
+    int fullscreen, bar_visible, alpha, menu_open;
+    DWORD moved_at, vol_until;
     POINT last_mouse;
     WINDOWPLACEMENT placement;
     int closing, subs_off;  /* subs_off: el usuario los desactivo */
@@ -284,16 +290,42 @@ static void open_dialog(void)
         open_or_warn(path);
 }
 
+/* Siempre empieza en la carpeta del video. GetOpenFileName no sirve: a veces prefiere la ultima usada. */
 static void load_subtitle_dialog(void)
 {
-    static wchar_t path[MAX_PATHW];
-    if (pick_file(L"Cargar subt\u00edtulos",
-            L"Subt\u00edtulos\0*.srt;*.ass;*.ssa;*.sub;*.idx;*.vtt;*.sup;*.smi\0Todos los archivos\0*.*\0",
-            path, MAX_PATHW)) {
+    static const COMDLG_FILTERSPEC F[] = {
+        { L"Subt\u00edtulos", L"*.srt;*.ass;*.ssa;*.sub;*.idx;*.vtt;*.sup;*.smi" }, { L"Todos los archivos", L"*.*" } };
+    IFileOpenDialog *d = NULL;
+    IShellItem *it = NULL;
+    PWSTR path = NULL;
+    DWORD opt = 0;
+    wchar_t dir[2048], *slash;
+    if (FAILED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, &IID_IFileOpenDialog,
+                                (void **)&d))) return;
+    IFileOpenDialog_GetOptions(d, &opt);
+    IFileOpenDialog_SetOptions(d, opt | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    IFileOpenDialog_SetFileTypes(d, 2, F);
+    IFileOpenDialog_SetTitle(d, L"Cargar subt\u00edtulos");
+    wcscpy(dir, g.path);
+    for (wchar_t *c = dir; *c; c++) if (*c == L'/') *c = L'\\';
+    if ((slash = wcsrchr(dir, L'\\'))) {
+        slash[slash > dir && slash[-1] == L':'] = 0;            /* "C:\\" conserva la barra */
+        if (SUCCEEDED(SHCreateItemFromParsingName(dir, NULL, &IID_IShellItem, (void **)&it))) {
+            IFileOpenDialog_SetFolder(d, it);
+            IShellItem_Release(it);
+        }
+    }
+    it = NULL;
+    if (SUCCEEDED(IFileOpenDialog_Show(d, g.main)) && SUCCEEDED(IFileOpenDialog_GetResult(d, &it)))
+        IShellItem_GetDisplayName(it, SIGDN_FILESYSPATH, &path);
+    if (it) IShellItem_Release(it);
+    IFileOpenDialog_Release(d);
+    if (path) {
         char *u = to_utf8(path);
         if (u) cmd("sub-add", u, "select");
         g.subs_off = 0;
         free(u);
+        CoTaskMemFree(path);
     }
 }
 
@@ -422,6 +454,8 @@ static void preset_message(const wchar_t *name)
     free(u);
 }
 
+static int bar_height(void) { return dp(g.fullscreen ? OVER_DP : BAR_DP); }
+
 /* Panel de bocinas de CHSR, encima del boton de audio. */
 static void toggle_speakers(void)
 {
@@ -429,7 +463,7 @@ static void toggle_speakers(void)
     RECT r;
     GetClientRect(g.main, &r);
     POINT p = { r.right - dp(270), r.bottom - dp(20) };         /* en la biblioteca no hay barra */
-    if (!g.idle) p = (POINT){ (b->left + b->right) / 2, r.bottom - dp(BAR_DP) - dp(4) };
+    if (!g.idle) p = (POINT){ (b->left + b->right) / 2, r.bottom - bar_height() - dp(4) };
     ClientToScreen(g.main, &p);
     chsr_panel_toggle(p);
 }
@@ -470,7 +504,9 @@ static void track_menu(char type)
     int64_t ids[MAX_TRACKS];
     for (int i = 0; i < g.ntracks; i++) ids[i] = g.tracks[i].id;
     GetCursorPos(&p);
+    g.menu_open = 1;
     int sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN, p.x, p.y, 0, g.main, NULL);
+    g.menu_open = 0;
     DestroyMenu(menu);
     const char *prop = type == 'a' ? "aid" : "sid";
     if (type == 's' && (sel == ID_OFF || sel >= ID_TRACK)) g.subs_off = sel == ID_OFF;
@@ -491,16 +527,54 @@ static void track_menu(char type)
 
 /* ---------- Ventana y pantalla completa ---------- */
 
+static void bar_layout(int w);
+
+/* En pantalla completa la barra flota sobre el video, que asi nunca cambia de tamano. */
 static void layout(void)
 {
     RECT r;
     GetClientRect(g.main, &r);
-    int h = !g.idle && (!g.fullscreen || g.bar_visible) ? dp(BAR_DP) : 0;
+    int h = bar_height(), below = !g.idle && !g.fullscreen;
     if (h > r.bottom) h = r.bottom;
-    MoveWindow(g.video, 0, 0, r.right, r.bottom - h, TRUE);
+    g.bar = g.fullscreen ? g.over : g.docked;
+    MoveWindow(g.video, 0, 0, r.right, r.bottom - (below ? h : 0), TRUE);
     MoveWindow(g.lib, 0, 0, r.right, r.bottom, TRUE);
-    MoveWindow(g.bar, 0, r.bottom - h, r.right, h, TRUE);
-    ShowWindow(g.bar, h ? SW_SHOWNA : SW_HIDE);
+    if (g.fullscreen) {
+        POINT p = { 0, r.bottom - h };
+        ClientToScreen(g.main, &p);
+        SetWindowPos(g.over, NULL, p.x, p.y, r.right, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    } else {
+        MoveWindow(g.docked, 0, r.bottom - h, r.right, h, TRUE);
+    }
+    ShowWindow(g.docked, below ? SW_SHOWNA : SW_HIDE);
+    bar_layout(r.right);
+    InvalidateRect(g.bar, NULL, FALSE);
+}
+
+/* Al mostrarla hay que subirla: Windows puede haber dejado la ventana principal por encima. */
+static void show_popup(HWND w, int show)
+{
+    if (show) SetWindowPos(w, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    else ShowWindow(w, SW_HIDE);
+}
+
+/* Aparece y se va con un fundido corto. */
+static void show_overlay(int show)
+{
+    if (show == g.bar_visible) return;
+    g.bar_visible = show;
+    SetTimer(g.main, TIMER_FADE, 15, NULL);
+}
+
+static void fade_step(void)
+{
+    g.alpha += g.bar_visible ? 40 : -30;
+    if (g.alpha <= 0 || g.alpha >= OVER_ALPHA) {
+        g.alpha = g.alpha <= 0 ? 0 : OVER_ALPHA;
+        KillTimer(g.main, TIMER_FADE);
+    }
+    SetLayeredWindowAttributes(g.over, 0, (BYTE)g.alpha, LWA_ALPHA);
+    if (!!g.alpha != !!IsWindowVisible(g.over)) show_popup(g.over, g.alpha > 0);
 }
 
 /* Boton redondo de volver, encima del video. Es una ventana aparte porque el video tapa a las demas. */
@@ -532,16 +606,16 @@ static void draw_back(void)
     ReleaseDC(NULL, screen);
 }
 
-/* Se ve mientras se mueve el raton sobre la ventana, en pausa o con la barra a la vista. */
+/* Se ve con el raton en movimiento; fuera de pantalla completa, tambien en pausa. */
 static void update_back(int awake)
 {
     POINT p = { dp(24), dp(24) };
-    int show = !g.idle && !IsIconic(g.main) && (awake || (g.fullscreen ? g.bar_visible : g.paused));
+    int show = !g.idle && !IsIconic(g.main) && (awake || (!g.fullscreen && g.paused));
     if (show) {
         ClientToScreen(g.main, &p);
         SetWindowPos(g.back, NULL, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
-    if (show != !!IsWindowVisible(g.back)) ShowWindow(g.back, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    if (show != !!IsWindowVisible(g.back)) show_popup(g.back, show);
 }
 
 static LRESULT CALLBACK back_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
@@ -565,7 +639,11 @@ static void toggle_fullscreen(void)
 {
     LONG_PTR style = GetWindowLongPtrW(g.main, GWL_STYLE);
     g.fullscreen = !g.fullscreen;
-    g.bar_visible = 0;
+    KillTimer(g.main, TIMER_FADE);
+    show_popup(g.over, 0);
+    show_popup(g.back, 0);
+    g.bar_visible = g.alpha = g.drag = 0;
+    g.hover = -1;
     if (g.fullscreen) {
         MONITORINFO mi = { .cbSize = sizeof mi };
         g.placement.length = sizeof g.placement;
@@ -574,7 +652,7 @@ static void toggle_fullscreen(void)
         SetWindowLongPtrW(g.main, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
         SetWindowPos(g.main, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
                      mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
-                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                     SWP_FRAMECHANGED);        /* con NOOWNERZORDER taparia a la barra y al boton */
     } else {
         SetWindowLongPtrW(g.main, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
         SetWindowPlacement(g.main, &g.placement);
@@ -591,20 +669,22 @@ static void update_controls(void)
     RECT r;
     GetCursorPos(&p);
     GetWindowRect(g.main, &r);
-    int moved = p.x != g.last_mouse.x || p.y != g.last_mouse.y, inside = PtInRect(&r, p);
-    g.last_mouse = p;
-    if (moved && inside) g.moved_at = GetTickCount();
-    int still = GetTickCount() - g.moved_at > 2500;
-    update_back(!still && inside && GetActiveWindow());
-    if (!g.fullscreen) return;
-    if (still && WindowFromPoint(p) == g.video && !g.idle) SetCursor(NULL);
-    if (g.drag || chsr_panel_visible() || (moved && inside && p.y >= r.bottom - dp(BAR_DP)))
-        g.bar_until = GetTickCount() + 2500;
-    int show = (int)(g.bar_until - GetTickCount()) > 0;
-    if (show != g.bar_visible) {
-        g.bar_visible = show;
-        layout();
+    int inside = PtInRect(&r, p), panel = chsr_panel_visible();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    int mine = pid == GetCurrentProcessId() && IsWindowEnabled(g.main);     /* sin otro programa ni un dialogo delante */
+    /* Un roce de la mesa no cuenta como movimiento. */
+    if (abs(p.x - g.last_mouse.x) + abs(p.y - g.last_mouse.y) > dp(3)) {
+        g.last_mouse = p;
+        if (inside) g.moved_at = GetTickCount();
     }
+    /* Sobre la barra se espera algo mas, para dar tiempo a elegir. */
+    int on_bar = g.fullscreen && g.bar_visible && p.y >= r.bottom - bar_height();
+    int awake = inside && mine && GetTickCount() - g.moved_at < (on_bar ? 4000u : 2000u);
+    update_back(awake);
+    if (!g.fullscreen) return;
+    if (!awake && inside && mine && WindowFromPoint(p) == g.video && !g.idle) SetCursor(NULL);
+    show_overlay(!g.idle && !IsIconic(g.main) && (awake || g.drag || g.menu_open || panel));
 }
 
 /* ---------- Barra de controles ---------- */
@@ -612,7 +692,7 @@ static void update_controls(void)
 static void bar_layout(int w)
 {
     static const int MID[] = { B_PREV, B_BACK, B_PLAY, B_FWD, B_NEXT };
-    int b = dp(44), y = dp(50), x = w - dp(20);
+    int b = dp(44), big = dp(g.fullscreen ? 60 : 72), cy = dp(g.fullscreen ? 56 : 72), y = cy - b / 2, x = w - dp(20);
     g.seek = (RECT){ 0, 0, w, dp(20) };
     for (int i = B_FULL; i >= B_AUDIO; i--) {
         g.btn[i] = (RECT){ x - b, y, x, y + b };
@@ -621,11 +701,11 @@ static void bar_layout(int w)
     g.vol = (RECT){ x - dp(112), y, x - dp(12), y + b };
     x = g.vol.left - dp(8);
     g.btn[B_MUTE] = (RECT){ x - b, y, x, y + b };
-    int total = 4 * b + dp(72) + 4 * dp(14), left = (w - total) / 2, limit = x - b - dp(16) - total;
+    int total = 4 * b + big + 4 * dp(14), left = (w - total) / 2, limit = x - b - dp(16) - total;
     if (left > limit) left = limit;             /* ventana estrecha: el grupo central se corre */
-    g.info = (RECT){ dp(32), dp(36), left - dp(16), dp(108) };
+    g.info = (RECT){ dp(32), cy - dp(g.fullscreen ? 32 : 36), left - dp(16), cy + dp(36) };
     for (int i = 0; i < 5; i++) {
-        int d = MID[i] == B_PLAY ? dp(72) : b;
+        int d = MID[i] == B_PLAY ? big : b;
         g.btn[MID[i]] = (RECT){ left, y + b / 2 - d / 2, left + d, y + b / 2 - d / 2 + d };
         left += d + dp(14);
     }
@@ -773,7 +853,8 @@ static LRESULT CALLBACK bar_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     switch (m) {
     case WM_PAINT: paint_bar(w); return 0;
     case WM_ERASEBKGND: return 1;
-    case WM_SIZE: bar_layout(LOWORD(lp)); InvalidateRect(w, NULL, FALSE); return 0;
+    case WM_MOUSEACTIVATE: if (w == g.over) return MA_NOACTIVATE; break;
+    case WM_MOUSEWHEEL: return SendMessageW(g.main, m, wp, lp);
     case WM_LBUTTONDOWN:
         SetFocus(g.main);
         if (PtInRect(&g.seek, p) && g.duration > 0) {
@@ -1069,7 +1150,8 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (g.bar && wp != SIZE_MINIMIZED) layout();
         return 0;
     case WM_TIMER:
-        if (wp == TIMER_SUBS) { KillTimer(w, TIMER_SUBS); attach_subtitles(); }
+        if (wp == TIMER_FADE) fade_step();
+        else if (wp == TIMER_SUBS) { KillTimer(w, TIMER_SUBS); attach_subtitles(); }
         else {
             update_controls();
             if (!g.idle && !g.paused && GetTickCount() - g.saved_at > 60000) save_progress();
@@ -1164,8 +1246,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR line, int show)
     if (!g.main) return 1;
     g.video = CreateWindowExW(0, L"CHPLAYER_VIDEO", NULL, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                               0, 0, 0, 0, g.main, NULL, inst, NULL);
-    g.bar = CreateWindowExW(0, L"CHPLAYER_BAR", NULL, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
-                            0, 0, 0, 0, g.main, NULL, inst, NULL);
+    g.docked = CreateWindowExW(0, L"CHPLAYER_BAR", NULL, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, g.main, NULL, inst, NULL);
+    g.over = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"CHPLAYER_BAR", NULL, WS_POPUP,
+                             0, 0, 0, 0, g.main, NULL, inst, NULL);
+    g.bar = g.docked;
     g.back = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"CHPLAYER_BACK", NULL, WS_POPUP,
                              0, 0, 0, 0, g.main, NULL, inst, NULL);
     draw_back();
@@ -1176,9 +1260,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR line, int show)
     InitCommonControlsEx(&ic);
     g.tips = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
                              CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, g.bar, NULL, inst, NULL);
-    for (int i = 0; g.tips && i < B_COUNT; i++) {
-        TTTOOLINFOW t = { .cbSize = TTTOOLINFOW_V1_SIZE, .uFlags = TTF_SUBCLASS, .hwnd = g.bar, .uId = i,
-                          .lpszText = (LPWSTR)BTN_TIP[i] };
+    for (int i = 0; g.tips && i < 2 * B_COUNT; i++) {
+        TTTOOLINFOW t = { .cbSize = TTTOOLINFOW_V1_SIZE, .uFlags = TTF_SUBCLASS, .hwnd = i < B_COUNT ? g.docked : g.over,
+                          .uId = i % B_COUNT, .lpszText = (LPWSTR)BTN_TIP[i % B_COUNT] };
         SendMessageW(g.tips, TTM_ADDTOOLW, 0, (LPARAM)&t);
     }
     layout();

@@ -1,4 +1,4 @@
-# CHPLAYER 0.6.1
+# CHPLAYER 0.7.1
 
 Reproductor local de video para Windows de 64 bits (Windows 10 1607 o posterior), escrito en C.
 No se conecta a internet. Si buscas una portada o un subtítulo, abre la página en tu navegador.
@@ -7,7 +7,7 @@ No se conecta a internet. Si buscas una portada o un subtítulo, abre la página
 
 No hace falta compilar nada. Se hace una sola vez:
 
-1. Descarga `CHPLAYER-0.6.1-win64.zip` de [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) y descomprímelo en
+1. Descarga `CHPLAYER-0.7.1-win64.zip` de [Releases](https://github.com/cheke18/CHPLAYER/releases/latest) y descomprímelo en
    una carpeta, por ejemplo `C:\CHPLAYER`.
 2. Descarga el motor de video (31 MB):
    [mpv-dev-x86_64-20261108-git-55d3feb45c.7z](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download).
@@ -38,6 +38,10 @@ biblioteca (ver más abajo).
 | C / P | Bocinas de CHSR / siguiente perfil de CHSR |
 | B / Retroceso | Volver a la biblioteca (o el botón redondo sobre el video) |
 | Ctrl+F | Buscar por título en la biblioteca |
+| Supr / Mayús+Supr | En la biblioteca: enviar a la Papelera / eliminar definitivamente lo seleccionado |
+
+En pantalla completa, la barra aparece sobre el video al mover el ratón y se oculta sola al dejarlo quieto.
+"Cargar archivo de subtítulos" se abre en la carpeta del video.
 
 ## Biblioteca
 
@@ -59,7 +63,10 @@ Arriba aparece lo último que estabas viendo, para seguir donde lo dejaste. Si n
 **Apoyar CHPLAYER**, arriba a la derecha, muestra una tarjeta con el enlace a la página de donaciones del autor en
 GitHub Sponsors. Es voluntario y solo aparece si lo pulsas.
 
-CHPLAYER no modifica tus archivos. Sus datos están en `%LOCALAPPDATA%\CHPLAYER`.
+Para eliminar una película o un episodio, clic derecho: "Eliminar definitivamente" (no se puede deshacer) o "Enviar a la
+Papelera". Siempre pide confirmación. Solo se borra el video; los subtítulos, la portada y la carpeta se quedan.
+
+CHPLAYER no modifica tus archivos, y solo elimina los que tú le pidas. Sus datos están en `%LOCALAPPDATA%\CHPLAYER`.
 
 Si algo falla, define la variable de entorno `CHPLAYER_LOG` con la ruta de un archivo de texto y vuelve a abrir el programa: ahí quedará el registro.
 

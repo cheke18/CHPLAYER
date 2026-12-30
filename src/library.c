@@ -1197,9 +1197,55 @@ static void set_cover(const ParsedName *n)
     CoTaskMemFree(src);
 }
 
+/* Un Blu-ray copiado son muchos archivos: borrar solo el principal lo dejaria a medias. */
+static int can_delete(const wchar_t *path) { return path && !StrStrIW(path, L"\\BDMV\\"); }
+
+/* Las memorias USB y la red no tienen Papelera. */
+static int has_bin(const wchar_t *path)
+{
+    wchar_t drive[4] = { path[0], L':', L'\\', 0 };
+    return path[1] == L':' && GetDriveTypeW(drive) == DRIVE_FIXED;
+}
+
+static int recycle(const wchar_t *path)
+{
+    wchar_t *from = calloc(wcslen(path) + 2, sizeof *from);     /* la lista acaba en dos ceros */
+    if (!from) return 0;
+    wcscpy(from, path);
+    /* WANTNUKEWARNING: si no cabe en la Papelera, Windows avisa antes de borrarlo del todo. */
+    SHFILEOPSTRUCTW op = { .hwnd = GetAncestor(L.wnd, GA_ROOT), .wFunc = FO_DELETE, .pFrom = from,
+                           .fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_NOERRORUI };
+    int err = SHFileOperationW(&op);
+    free(from);
+    return !err || err == ERROR_CANCELLED || op.fAnyOperationsAborted;
+}
+
+/* Siempre se confirma. Solo el video: el resto de su carpeta se queda. */
+static void delete_video(const wchar_t *path, int episode, int forever)
+{
+    const wchar_t *name = wcsrchr(path, L'\\');
+    size_t cap = wcslen(path) + 400;
+    wchar_t *msg = malloc(cap * sizeof *msg);
+    if (!msg || !name) { free(msg); return; }
+    forever |= !has_bin(path);
+    _snwprintf(msg, cap, L"\u00bf%ls %ls?\n\n%ls\n\nCarpeta: %.*ls\n\n%ls",
+               forever ? L"Eliminar definitivamente" : L"Enviar a la Papelera",
+               episode ? L"este episodio" : L"esta pel\u00edcula", name + 1, (int)(name - path), path,
+               forever ? L"El archivo se borrar\u00e1 del disco y NO se podr\u00e1 recuperar." :
+               L"Podr\u00e1s recuperarlo desde la Papelera de reciclaje.");
+    msg[cap - 1] = 0;
+    int yes = MessageBoxW(GetAncestor(L.wnd, GA_ROOT), msg, L"CHPLAYER", MB_OKCANCEL | MB_DEFBUTTON2 |
+                          (forever ? MB_ICONWARNING : MB_ICONQUESTION)) == IDOK;
+    free(msg);
+    if (!yes) return;
+    if (!(forever ? DeleteFileW(path) : recycle(path)))
+        warn(L"No se pudo eliminar. Puede que otro programa lo est\u00e9 usando o que no tengas permiso.");
+    if (!file_exists(path)) rescan();
+}
+
 static void card_menu(Ref ref, POINT p)
 {
-    enum { M_PLAY = 1, M_COVER, M_NOCOVER, M_TMDB, M_SUBS, M_SHOW, M_SEEN };
+    enum { M_PLAY = 1, M_COVER, M_NOCOVER, M_TMDB, M_SUBS, M_SHOW, M_SEEN, M_DELETE, M_RECYCLE };
     int card = ref.kind == K_MOVIE || ref.kind == K_SERIES, group = ref.kind == K_SERIES;
     if (!card && ref.kind != K_HERO && ref.kind != K_EPISODE) return;
     const Entry *e = card ? entry(ref.id) : &L.scan->e[ref.id];
@@ -1224,6 +1270,11 @@ static void card_menu(Ref ref, POINT p)
     AppendMenuW(m, MF_STRING, M_SUBS, L"Buscar subt\u00edtulos en OpenSubtitles (abre el navegador)");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, M_SHOW, L"Mostrar en la carpeta");
+    if (!group && can_delete(path)) {
+        AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(m, MF_STRING, M_DELETE, L"Eliminar definitivamente...\tMay\u00fas+Supr");
+        if (has_bin(path)) AppendMenuW(m, MF_STRING, M_RECYCLE, L"Enviar a la Papelera...\tSupr");
+    }
     ClientToScreen(L.wnd, &p);
     int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, GetAncestor(L.wnd, GA_ROOT), NULL);
     DestroyMenu(m);
@@ -1241,6 +1292,8 @@ static void card_menu(Ref ref, POINT p)
         browse(n.is_series ? TMDB_TV : TMDB_MOVIE, n.title);
     } else if (c == M_SUBS) {
         library_search_subs(n.title, n.is_series ? 0 : n.year, n.season, group ? 0 : n.episode);
+    } else if (c == M_DELETE || c == M_RECYCLE) {
+        delete_video(path, n.is_series, c == M_DELETE);
     } else if (c == M_SHOW) {
         PIDLIST_ABSOLUTE id = ILCreateFromPathW(path);
         if (id) { SHOpenFolderAndSelectItems(id, 0, NULL, 0); ILFree(id); }
@@ -1953,6 +2006,15 @@ void library_key(WPARAM k)
     case VK_ESCAPE: if (card_on()) show_support(0); else go_back(); break;
     case VK_F3:     library_search(); break;
     case VK_F5:     rescan(); break;
+    case VK_DELETE:
+        if (find_item(L.sel) && (L.sel.kind == K_MOVIE || L.sel.kind == K_EPISODE)) {
+            const Entry *e = L.sel.kind == K_MOVIE ? entry(L.sel.id) : &L.scan->e[L.sel.id];
+            wchar_t *path = _wcsdup(e->path);           /* la lista puede cambiar mientras se pregunta */
+            int episode = e->n.is_series;
+            if (can_delete(path)) delete_video(path, episode, GetKeyState(VK_SHIFT) < 0);
+            free(path);
+        }
+        break;
     }
 }
 

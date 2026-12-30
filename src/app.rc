@@ -3,15 +3,15 @@
 1 ICON "app.ico"
 1 RT_MANIFEST "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,6,1,0
-PRODUCTVERSION 0,6,1,0
+FILEVERSION 0,7,1,0
+PRODUCTVERSION 0,7,1,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo" BEGIN BLOCK "0c0a04b0" BEGIN
     VALUE "FileDescription", "CHPLAYER"
     VALUE "ProductName", "CHPLAYER"
-    VALUE "FileVersion", "0.6.1"
+    VALUE "FileVersion", "0.7.1"
     VALUE "CompanyName", "Ezequiel Guzman (cheke18)"
     VALUE "LegalCopyright", "\251 2026 Ezequiel Guzman (cheke18). GPL-3.0-or-later"
   END END
